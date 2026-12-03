@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Stethoscope, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { API_BASE_URL, IS_API_CONFIGURED_FOR_PROD } from '../services/api';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -34,12 +35,22 @@ export const LoginPage: React.FC = () => {
 
   const handleGitHubLogin = () => {
     if (connecting) return;
+
+    const isLocalHost =
+      window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
+    if (!isLocalHost && !IS_API_CONFIGURED_FOR_PROD) {
+      setErrorMsg(
+        'GitHub OAuth requires a deployed backend API. Set VITE_API_URL in Vercel Environment Variables to your live backend URL (e.g. https://your-api.onrender.com/api) and redeploy.'
+      );
+      return;
+    }
+
     setConnecting(true);
     setErrorMsg(null);
 
     // Redirect browser to backend GitHub OAuth authorization endpoint
-    const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-    window.location.href = `${apiBaseUrl}/auth/github`;
+    window.location.href = `${API_BASE_URL}/auth/github`;
   };
 
   const handleDemoLogin = async () => {

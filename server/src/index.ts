@@ -10,11 +10,16 @@ import healthRoutes from './routes/health';
 import webhookRoutes from './routes/webhook';
 
 const app = express();
+const isHttpsProd =
+  config.frontendUrl.startsWith('https://') || process.env.NODE_ENV === 'production';
+
+// Trust reverse proxy headers (Render, Railway, Fly, Nginx) for secure cookies
+app.set('trust proxy', 1);
 
 // CORS configuration
 app.use(
   cors({
-    origin: [config.clientUrl, 'http://localhost:5173', 'http://127.0.0.1:5173'],
+    origin: config.corsOrigins,
     credentials: true
   })
 );
@@ -53,8 +58,9 @@ app.use(
     resave: false,
     saveUninitialized: false,
     cookie: {
-      secure: false, // Set to true in production HTTPS
+      secure: isHttpsProd,
       httpOnly: true,
+      sameSite: isHttpsProd ? 'none' : 'lax',
       maxAge: 24 * 60 * 60 * 1000 // 24 hours
     }
   })

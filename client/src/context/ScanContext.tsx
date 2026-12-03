@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { ConnectedRepo, Scan } from '../types';
-import { repoService, scanService } from '../services/api';
+import { API_BASE_URL, repoService, scanService } from '../services/api';
 
 interface ScanContextType {
   repos: ConnectedRepo[];
@@ -103,8 +103,7 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
       else if (targetUrl) params.append('repoUrl', targetUrl);
 
       // Base API URL handling (development / production fallback)
-      const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-      const streamUrl = `${baseUrl}/scans/stream?${params.toString()}`;
+      const streamUrl = `${API_BASE_URL}/scans/stream?${params.toString()}`;
 
       const eventSource = new EventSource(streamUrl, { withCredentials: true });
       let completedScan: Scan | null = null;

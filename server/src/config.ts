@@ -26,7 +26,22 @@ export const config = {
     return process.env.GITHUB_BOT_TOKEN || process.env.GITHUB_TOKEN || '';
   },
   get frontendUrl() {
-    return process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173';
+    const raw = process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173';
+    return raw.trim().replace(/\/+$/, '');
+  },
+  get corsOrigins(): string[] {
+    const extra = (process.env.CORS_ORIGINS || '')
+      .split(',')
+      .map(s => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean);
+    const candidates = [
+      this.frontendUrl,
+      this.clientUrl.trim().replace(/\/+$/, ''),
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      ...extra
+    ];
+    return Array.from(new Set(candidates.filter(Boolean)));
   },
   get llmApiKey() {
     return process.env.LLM_API_KEY || '';

@@ -1,7 +1,11 @@
 import axios from 'axios';
 import type { User, ConnectedRepo, Scan } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const rawApiUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+export const API_BASE_URL = rawApiUrl || 'http://localhost:5000/api';
+export const IS_API_CONFIGURED_FOR_PROD = Boolean(
+  rawApiUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(rawApiUrl)
+);
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
