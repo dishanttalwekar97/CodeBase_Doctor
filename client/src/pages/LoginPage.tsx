@@ -41,7 +41,7 @@ export const LoginPage: React.FC = () => {
 
     if (!isLocalHost && !IS_API_CONFIGURED_FOR_PROD) {
       setErrorMsg(
-        'GitHub OAuth requires a deployed backend API. Set VITE_API_URL in Vercel Environment Variables to your live backend URL (e.g. https://your-api.onrender.com/api) and redeploy.'
+        `Backend API is not connected (current API URL: ${API_BASE_URL}). Deploy the server/ folder (e.g. on Render), set VITE_API_URL=https://<your-backend>.onrender.com/api in Vercel → Settings → Environment Variables, and Redeploy.`
       );
       return;
     }

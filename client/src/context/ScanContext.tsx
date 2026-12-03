@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { ConnectedRepo, Scan } from '../types';
-import { API_BASE_URL, repoService, scanService } from '../services/api';
+import { API_BASE_URL, IS_API_CONFIGURED_FOR_PROD, repoService, scanService } from '../services/api';
 
 interface ScanContextType {
   repos: ConnectedRepo[];
@@ -42,6 +42,15 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [progressPercent, setProgressPercent] = useState<number>(0);
 
   const fetchRepos = async () => {
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+    if (!isLocalHost && !IS_API_CONFIGURED_FOR_PROD) {
+      setLoadingRepos(false);
+      return;
+    }
+
     setLoadingRepos(true);
     try {
       const data = await repoService.getRepos();
