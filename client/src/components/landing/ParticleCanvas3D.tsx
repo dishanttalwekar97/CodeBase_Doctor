@@ -33,17 +33,17 @@ export const ParticleCanvas3D: React.FC = () => {
       color: string;
     }> = [];
 
-    const colors = ['#6366F1', '#22D3EE', '#818CF8', '#10B981', '#A855F7'];
+    const colors = ['#0C0D12', '#EA580C', '#F97316', '#DC2626', '#78716C'];
 
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 55; i++) {
       particles.push({
         x: (Math.random() - 0.5) * width * 1.2,
         y: (Math.random() - 0.5) * height * 1.2,
         z: Math.random() * 500 + 100,
-        vx: (Math.random() - 0.5) * 0.4,
-        vy: (Math.random() - 0.5) * 0.4,
+        vx: (Math.random() - 0.5) * 0.35,
+        vy: (Math.random() - 0.5) * 0.35,
         vz: (Math.random() - 0.5) * 0.2,
-        radius: Math.random() * 2 + 1,
+        radius: Math.random() * 2 + 1.2,
         color: colors[Math.floor(Math.random() * colors.length)]
       });
     }
@@ -52,8 +52,8 @@ export const ParticleCanvas3D: React.FC = () => {
     let mouseY = 0;
 
     const handleMouseMove = (e: MouseEvent) => {
-      mouseX = (e.clientX - width / 2) * 0.05;
-      mouseY = (e.clientY - height / 2) * 0.05;
+      mouseX = (e.clientX - width / 2) * 0.04;
+      mouseY = (e.clientY - height / 2) * 0.04;
     };
 
     window.addEventListener('mousemove', handleMouseMove);
@@ -61,10 +61,10 @@ export const ParticleCanvas3D: React.FC = () => {
     const render = () => {
       ctx.clearRect(0, 0, width, height);
 
-      // Draw faint background grid
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.02)';
+      // Draw subtle architectural grid on light background
+      ctx.strokeStyle = 'rgba(10, 10, 10, 0.035)';
       ctx.lineWidth = 1;
-      const gridSize = 60;
+      const gridSize = 64;
 
       for (let x = 0; x < width; x += gridSize) {
         ctx.beginPath();
@@ -101,12 +101,11 @@ export const ParticleCanvas3D: React.FC = () => {
           ctx.beginPath();
           ctx.arc(px, py, p.radius * scale, 0, Math.PI * 2);
           ctx.fillStyle = p.color;
-          ctx.globalAlpha = Math.min(1, Math.max(0.2, scale * 0.8));
-          ctx.shadowBlur = 12;
-          ctx.shadowColor = p.color;
+          ctx.globalAlpha = Math.min(0.55, Math.max(0.18, scale * 0.55));
+          ctx.shadowBlur = 0;
           ctx.fill();
 
-          // Connect nearby particles with glowing 3D vector lines
+          // Connect nearby particles with subtle architectural lines
           for (let j = idx + 1; j < particles.length; j++) {
             const p2 = particles[j];
             const scale2 = 400 / (400 + p2.z);
@@ -118,14 +117,19 @@ export const ParticleCanvas3D: React.FC = () => {
               ctx.beginPath();
               ctx.moveTo(px, py);
               ctx.lineTo(p2x, p2y);
-              ctx.strokeStyle = p.color;
-              ctx.globalAlpha = (1 - dist / 130) * 0.15;
+              ctx.strokeStyle =
+                p.color === '#EA580C' || p.color === '#F97316' || p.color === '#DC2626'
+                  ? '#EA580C'
+                  : '#0C0D12';
+              ctx.globalAlpha = (1 - dist / 130) * 0.08;
               ctx.lineWidth = 1;
               ctx.stroke();
             }
           }
         }
       });
+
+      ctx.globalAlpha = 1;
 
       animationFrameId = requestAnimationFrame(render);
     };

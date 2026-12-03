@@ -53,20 +53,20 @@ export const LiveSimulator: React.FC = () => {
   };
 
   return (
-    <section className="py-20 px-6 max-w-6xl mx-auto">
-      <div className="glass-panel p-8 sm:p-12 rounded-3xl border border-white/10 shadow-2xl space-y-8 relative overflow-hidden bg-gradient-to-b from-[#0D1117] to-[#0A0E14]">
-        {/* Glow Effects */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-48 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+    <section id="sandbox" className="py-20 px-6 max-w-6xl mx-auto">
+      <div className="p-8 sm:p-12 rounded-3xl border border-stone-200 shadow-[0_24px_60px_-20px_rgba(12,13,18,0.1)] space-y-8 relative overflow-hidden bg-stone-50/95">
+        {/* Subtle Ember Accent Glow */}
+        <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-96 h-48 bg-orange-400/15 rounded-full blur-3xl pointer-events-none"></div>
 
         {/* Header */}
         <div className="text-center space-y-3 relative z-10 max-w-2xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs font-mono font-bold">
-            <Sparkles className="w-3.5 h-3.5 text-cyan-400" /> Live Interactive Sandbox
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-orange-50 border border-orange-200 text-orange-900 text-xs font-mono font-bold">
+            <Sparkles className="w-3.5 h-3.5 text-orange-600" /> Live Interactive Sandbox
           </div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0C0D12] tracking-tight">
             Test Codebase Doctor on Any Repository
           </h2>
-          <p className="text-xs sm:text-sm text-gray-400 font-mono">
+          <p className="text-xs sm:text-sm text-stone-600 font-mono">
             Paste any public GitHub repository URL below to execute an instant multi-category scan with AI patch synthesis.
           </p>
         </div>
@@ -77,23 +77,23 @@ export const LiveSimulator: React.FC = () => {
           className="flex flex-col sm:flex-row gap-3 max-w-2xl mx-auto relative z-10"
         >
           <div className="relative flex-1">
-            <FolderGit2 className="w-4.5 h-4.5 text-gray-400 absolute left-4 top-1/2 -translate-y-1/2" />
+            <FolderGit2 className="w-4 h-4 text-stone-400 absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="https://github.com/owner/repository"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              className="w-full bg-[#0A0E14] border border-white/15 rounded-2xl pl-12 pr-4 py-3.5 text-xs font-mono text-white placeholder:text-gray-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition shadow-inner"
+              className="w-full bg-white border border-stone-300 rounded-2xl pl-12 pr-4 py-3.5 text-xs font-mono text-[#0C0D12] placeholder:text-stone-400 focus:outline-none focus:border-orange-600 focus:ring-2 focus:ring-orange-500/20 transition shadow-sm"
             />
           </div>
 
           <button
             type="submit"
             disabled={simulating || !url.trim()}
-            className={`px-7 py-3.5 rounded-2xl text-xs font-bold text-white shadow-glow transition-all flex items-center justify-center gap-2 ${
+            className={`px-7 py-3.5 rounded-2xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
               simulating || !url.trim()
-                ? 'bg-indigo-600/50 cursor-not-allowed opacity-70'
-                : 'bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 active:scale-95 shadow-indigo-500/25'
+                ? 'bg-stone-200 text-stone-400 cursor-not-allowed'
+                : 'bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white active:scale-95 shadow-lg shadow-orange-600/20'
             }`}
           >
             <Play className={`w-4 h-4 fill-current ${simulating ? 'animate-spin' : ''}`} />
@@ -103,7 +103,7 @@ export const LiveSimulator: React.FC = () => {
 
         {/* Quick Sample Selector */}
         <div className="pt-2 text-center space-y-3 relative z-10">
-          <span className="text-xs font-mono text-gray-500 uppercase tracking-wider">
+          <span className="text-xs font-mono text-stone-500 uppercase tracking-wider">
             Or test with one of these popular open-source projects:
           </span>
 
@@ -113,39 +113,39 @@ export const LiveSimulator: React.FC = () => {
                 key={idx}
                 onClick={() => handleSimulate(sample.url)}
                 disabled={simulating}
-                className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 hover:border-indigo-500/40 text-xs font-mono text-indigo-300 transition flex items-center gap-2 group shadow-sm"
+                className="px-4 py-2 rounded-xl bg-white border border-stone-200 hover:bg-orange-50 hover:border-orange-500/60 text-xs font-mono text-[#0C0D12] transition flex items-center gap-2 group shadow-sm"
               >
-                <FolderGit2 className="w-3.5 h-3.5 text-indigo-400" />
-                <span>{sample.name}</span>
-                <ArrowRight className="w-3 h-3 text-gray-500 group-hover:translate-x-1 text-cyan-400 transition-transform" />
+                <FolderGit2 className="w-3.5 h-3.5 text-orange-600" />
+                <span className="font-semibold">{sample.name}</span>
+                <ArrowRight className="w-3 h-3 text-stone-400 group-hover:translate-x-1 group-hover:text-orange-600 transition-transform" />
               </button>
             ))}
           </div>
         </div>
 
-        {/* Interactive Terminal Live Scan Mockup */}
+        {/* Interactive Terminal Live Scan Mockup (Volcanic Obsidian Terminal) */}
         <div className="relative z-10 pt-4">
-          <div className="bg-[#05080C] border border-white/15 rounded-2xl overflow-hidden shadow-2xl font-mono text-xs">
+          <div className="bg-[#0C0D12] border border-neutral-800 rounded-2xl overflow-hidden shadow-2xl font-mono text-xs">
             {/* Terminal Window Topbar */}
-            <div className="bg-[#0D1117] px-4 py-3 border-b border-white/10 flex items-center justify-between">
+            <div className="bg-[#14161D] px-4 py-3 border-b border-neutral-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-red-500/80"></div>
-                <div className="w-3 h-3 rounded-full bg-amber-500/80"></div>
-                <div className="w-3 h-3 rounded-full bg-emerald-500/80"></div>
-                <span className="text-gray-400 text-[11px] ml-2 flex items-center gap-1.5">
-                  <Terminal className="w-3.5 h-3.5 text-indigo-400" />
+                <div className="w-3 h-3 rounded-full bg-neutral-700"></div>
+                <div className="w-3 h-3 rounded-full bg-orange-500"></div>
+                <div className="w-3 h-3 rounded-full bg-white/85"></div>
+                <span className="text-neutral-300 text-[11px] ml-2 flex items-center gap-1.5">
+                  <Terminal className="w-3.5 h-3.5 text-orange-400" />
                   codebase-doctor-cli v2.4.0 — AST Terminal Output
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20">
+                <span className="inline-flex items-center gap-1 text-[10px] text-white font-bold px-2.5 py-0.5 rounded-md bg-gradient-to-r from-orange-600 to-red-600">
                   <Activity className="w-3 h-3 animate-pulse" /> Live Stream
                 </span>
               </div>
             </div>
 
             {/* Terminal Body */}
-            <div className="p-5 space-y-2 text-gray-300 min-h-[160px] flex flex-col justify-center">
+            <div className="p-5 space-y-2 text-neutral-300 min-h-[160px] flex flex-col justify-center">
               {simulatedLogs.slice(0, logIndex + 1).map((log, idx) => (
                 <motion.div
                   key={idx}
@@ -153,23 +153,23 @@ export const LiveSimulator: React.FC = () => {
                   animate={{ opacity: 1, x: 0 }}
                   className="flex items-start gap-2 text-[11px] sm:text-xs"
                 >
-                  <span className="text-gray-600 select-none">[{new Date().toLocaleTimeString()}]</span>
+                  <span className="text-neutral-600 select-none">[{new Date().toLocaleTimeString()}]</span>
                   <span
                     className={
                       log.type === 'warn'
-                        ? 'text-amber-300'
+                        ? 'text-orange-400'
                         : log.type === 'success'
-                        ? 'text-emerald-400 font-bold'
-                        : 'text-indigo-300'
+                        ? 'text-white font-bold'
+                        : 'text-neutral-300'
                     }
                   >
                     {log.text}
                   </span>
                 </motion.div>
               ))}
-              <div className="flex items-center gap-1 text-indigo-400 animate-pulse pt-1 text-[11px]">
+              <div className="flex items-center gap-1 text-orange-400 animate-pulse pt-1 text-[11px]">
                 <span>&gt;</span>
-                <span className="w-2 h-4 bg-indigo-500 inline-block"></span>
+                <span className="w-2 h-4 bg-orange-500 inline-block"></span>
               </div>
             </div>
           </div>

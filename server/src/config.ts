@@ -19,6 +19,12 @@ export const config = {
   get githubCallbackUrl() {
     return process.env.GITHUB_CALLBACK_URL || 'http://localhost:5000/api/auth/github/callback';
   },
+  get githubWebhookSecret() {
+    return process.env.GITHUB_WEBHOOK_SECRET || '';
+  },
+  get githubBotToken() {
+    return process.env.GITHUB_BOT_TOKEN || process.env.GITHUB_TOKEN || '';
+  },
   get frontendUrl() {
     return process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173';
   },

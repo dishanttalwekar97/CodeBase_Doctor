@@ -4,7 +4,11 @@ import path from 'path';
 import os from 'os';
 import { config } from '../config';
 
-export async function cloneRepo(repoUrl: string, accessToken?: string): Promise<{
+export async function cloneRepo(
+  repoUrl: string,
+  accessToken?: string,
+  branch?: string
+): Promise<{
   targetDir: string;
   commitHash: string;
   cleanup: () => Promise<void>;
@@ -23,7 +27,8 @@ export async function cloneRepo(repoUrl: string, accessToken?: string): Promise<
   }
 
   const git: SimpleGit = simpleGit();
-  await git.clone(cloneUrl, tempDir, ['--depth', '1']);
+  const cloneArgs = branch ? ['--depth', '1', '--branch', branch] : ['--depth', '1'];
+  await git.clone(cloneUrl, tempDir, cloneArgs);
 
   const repoGit: SimpleGit = simpleGit(tempDir);
   let commitHash = 'unknown';

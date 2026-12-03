@@ -1,124 +1,153 @@
-import fs from 'fs';
-import path from 'path';
+import ts from 'typescript';
 import { RawFinding } from '../../types';
+import {
+  JS_TS_EXTENSIONS,
+  getCalleeName,
+  parseASTFile,
+  walkRepoFiles
+} from '../../utils/astWalker';
+
+const SYNC_FS_METHODS = new Set([
+  'readFileSync',
+  'writeFileSync',
+  'readdirSync',
+  'appendFileSync',
+  'copyFileSync',
+  'mkdirSync',
+  'rmSync'
+]);
+
+const ARRAY_ITERATION_METHODS = new Set(['forEach', 'map', 'filter', 'reduce']);
+
+function isLoopStatement(node: ts.Node): boolean {
+  return (
+    ts.isForStatement(node) ||
+    ts.isForOfStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isWhileStatement(node) ||
+    ts.isDoStatement(node)
+  );
+}
+
+function isAsyncLoopCallback(node: ts.Node): boolean {
+  if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) return false;
+  const isAsync = Boolean(node.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword));
+  if (!isAsync) return false;
+
+  const parent = node.parent;
+  if (!parent || !ts.isCallExpression(parent)) return false;
+  const callee = getCalleeName(parent.expression);
+  const method = callee.split('.').pop() || '';
+  return ARRAY_ITERATION_METHODS.has(method);
+}
 
 export async function analyzePerformance(repoDir: string): Promise<RawFinding[]> {
   const findings: RawFinding[] = [];
 
-  const patterns = [
-    {
-      id: 'PERF-001',
-      name: 'Async DB/Network Call Inside Loop',
-      regex: /(for\s*\(|while\s*\(|\.map\(|\.forEach\().*?await\s+(prisma|db|fetch|axios|http|this\.)/gs,
-      lineRegex: /await\s+(prisma|db|fetch|axios|http|repository|client)/i,
-      severity: 'CRITICAL' as const,
-      description: 'Found an `await` async database or HTTP call inside a loop iteration (N+1 query problem). Use `Promise.all()` or batch database queries.'
-    },
-    {
-      id: 'PERF-002',
-      name: 'Synchronous File System Operation',
-      regex: /fs\.readFileSync|fs\.writeFileSync|fs\.existsSync|fs\.readdirSync/g,
-      severity: 'IMPORTANT' as const,
-      description: 'Synchronous file system call (`readFileSync`/`writeFileSync`) blocks the Node.js event loop. Use async `fs.promises` instead.'
-    },
-    {
-      id: 'PERF-003',
-      name: 'Unbounded Database Query',
-      regex: /(prisma\.\w+\.findMany\(\s*\{\s*\}\s*\)|db\.query\(['"]SELECT \* FROM \w+['"]\))/gi,
-      severity: 'IMPORTANT' as const,
-      description: 'Database query executed without pagination or limit constraints, potentially fetching huge datasets into memory.'
-    },
-    {
-      id: 'PERF-004',
-      name: 'Memory Leak Risk: Disabling Event Listener Limits',
-      regex: /setMaxListeners\(0\)/g,
-      severity: 'IMPROVEMENT' as const,
-      description: '`setMaxListeners(0)` removes memory leak safety warnings on Node EventEmitter instances.'
-    }
-  ];
+  await walkRepoFiles(repoDir, JS_TS_EXTENSIONS, (_fullPath, relPath, content) => {
+    const parsed = parseASTFile(relPath, content);
+    const reported = new Set<string>();
 
-  await scanFiles(repoDir, (filePath, content) => {
-    const relPath = path.relative(repoDir, filePath).replace(/\\/g, '/');
-    const lines = content.split('\n');
+    const pushUnique = (finding: RawFinding) => {
+      const key = `${finding.ruleId}:${finding.lineNumber}`;
+      if (reported.has(key)) return;
+      reported.add(key);
+      findings.push(finding);
+    };
 
-    // Check line by line for simpler regexes
-    lines.forEach((line, index) => {
-      if (line.includes('readFileSync') || line.includes('writeFileSync') || line.includes('readdirSync')) {
-        findings.push({
+    function walk(node: ts.Node, insideLoop: boolean) {
+      // If we enter a new function definition that is NOT an async .map/.forEach callback,
+      // reset insideLoop so inner helper declarations don't inherit outer loop context.
+      const isFunctionBoundary =
+        ts.isFunctionDeclaration(node) ||
+        ts.isMethodDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isArrowFunction(node);
+
+      let nextInsideLoop = insideLoop;
+      if (isLoopStatement(node) || isAsyncLoopCallback(node)) {
+        nextInsideLoop = true;
+      } else if (isFunctionBoundary) {
+        nextInsideLoop = false;
+      }
+
+      // PERF-001: await expression inside a loop or async array iteration callback
+      if (ts.isAwaitExpression(node) && nextInsideLoop) {
+        pushUnique({
           category: 'PERFORMANCE',
-          title: 'Synchronous File System Operation',
-          description: 'Synchronous I/O blocks the event loop. Replace with `fs.promises` equivalent.',
-          severity: 'IMPORTANT',
+          title: 'Async/Await Call Inside Loop (N+1 Risk)',
+          description: 'AST detected an `await` expression inside a loop or async iterator. Batch database queries or use `Promise.all()` to prevent sequential N+1 latency.',
+          severity: 'CRITICAL',
           filePath: relPath,
-          lineNumber: index + 1,
-          ruleId: 'PERF-002',
-          contextCode: line.trim()
+          lineNumber: parsed.getLineNumber(node),
+          ruleId: 'PERF-001',
+          contextCode: parsed.getNodeWindow(node, 1)
         });
       }
 
-      if (line.includes('setMaxListeners(0)')) {
-        findings.push({
-          category: 'PERFORMANCE',
-          title: 'Memory Leak Risk: Disabling Event Listener Limits',
-          description: 'Disabling listener limits hides memory leak warnings in Node EventEmitters.',
-          severity: 'IMPROVEMENT',
-          filePath: relPath,
-          lineNumber: index + 1,
-          ruleId: 'PERF-004',
-          contextCode: line.trim()
-        });
-      }
-    });
+      if (ts.isCallExpression(node)) {
+        const callee = getCalleeName(node.expression);
+        const methodName = callee.split('.').pop() || '';
 
-    // Check for loop + await pattern across block context
-    const loopRegex = /(for\s*\([^)]+\)\s*\{[^}]*await|while\s*\([^)]+\)\s*\{[^}]*await|\.forEach\(async[^}]*await|\.map\(async[^}]*await)/g;
-    let match;
-    while ((match = loopRegex.exec(content)) !== null) {
-      const lineNum = content.substring(0, match.index).split('\n').length;
-      findings.push({
-        category: 'PERFORMANCE',
-        title: 'Async/Await Call Inside Loop (N+1 Risk)',
-        description: 'Executing sequential async network or database operations inside a loop severely degrades request throughput.',
-        severity: 'CRITICAL',
-        filePath: relPath,
-        lineNumber: lineNum,
-        ruleId: 'PERF-001',
-        contextCode: match[0].split('\n')[0].trim()
-      });
-    }
-  });
-
-  return findings;
-}
-
-async function scanFiles(repoDir: string, callback: (filePath: string, content: string) => void) {
-  async function walk(dir: string) {
-    let entries: fs.Dirent[] = [];
-    try {
-      entries = await fs.promises.readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!['node_modules', '.git', 'dist', 'build', '.next', 'coverage'].includes(entry.name)) {
-          await walk(fullPath);
+        // PERF-002: Synchronous File System Operation
+        if (
+          SYNC_FS_METHODS.has(methodName) &&
+          (callee.startsWith('fs.') || callee.includes('.fs.') || callee === methodName)
+        ) {
+          pushUnique({
+            category: 'PERFORMANCE',
+            title: 'Synchronous File System Operation',
+            description: `Synchronous call \`${callee}()\` blocks the Node.js event loop. Replace with \`fs.promises\` async equivalent.`,
+            severity: 'IMPORTANT',
+            filePath: relPath,
+            lineNumber: parsed.getLineNumber(node),
+            ruleId: 'PERF-002',
+            contextCode: parsed.getLineText(node)
+          });
         }
-      } else if (entry.isFile()) {
-        const ext = path.extname(entry.name).toLowerCase();
-        if (['.js', '.ts', '.jsx', '.tsx'].includes(ext)) {
-          try {
-            const content = await fs.promises.readFile(fullPath, 'utf8');
-            callback(fullPath, content);
-          } catch {
-            // Ignore read errors
+
+        // PERF-003: Unbounded Prisma findMany() or SELECT * query
+        if (callee.startsWith('prisma.') && methodName === 'findMany') {
+          const arg = node.arguments[0];
+          const isEmptyCall = node.arguments.length === 0;
+          const isEmptyObject = Boolean(arg && ts.isObjectLiteralExpression(arg) && arg.properties.length === 0);
+          if (isEmptyCall || isEmptyObject) {
+            pushUnique({
+              category: 'PERFORMANCE',
+              title: 'Unbounded Database Query (findMany)',
+              description: `\`${callee}()\` called without pagination (\`take\`) or \`where\` filter, risking unbounded memory usage on large tables.`,
+              severity: 'IMPORTANT',
+              filePath: relPath,
+              lineNumber: parsed.getLineNumber(node),
+              ruleId: 'PERF-003',
+              contextCode: parsed.getLineText(node)
+            });
+          }
+        }
+
+        // PERF-004: setMaxListeners(0)
+        if (methodName === 'setMaxListeners' && node.arguments.length > 0) {
+          const firstArg = node.arguments[0];
+          if (ts.isNumericLiteral(firstArg) && firstArg.text === '0') {
+            pushUnique({
+              category: 'PERFORMANCE',
+              title: 'Memory Leak Risk: Disabling Event Listener Limits',
+              description: '`setMaxListeners(0)` disables Node.js EventEmitter memory leak warnings.',
+              severity: 'IMPROVEMENT',
+              filePath: relPath,
+              lineNumber: parsed.getLineNumber(node),
+              ruleId: 'PERF-004',
+              contextCode: parsed.getLineText(node)
+            });
           }
         }
       }
-    }
-  }
 
-  await walk(repoDir);
+      ts.forEachChild(node, child => walk(child, nextInsideLoop));
+    }
+
+    walk(parsed.sourceFile, false);
+  });
+
+  return findings;
 }

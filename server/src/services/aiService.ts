@@ -245,6 +245,24 @@ function generateFallbackAIFix(finding: RawFinding): AIEnhancedIssue {
       impact = `Removes unpatched vulnerability vectors and modernizes HTTP client architecture.`;
       break;
 
+    case 'DEP-CVE':
+      afterSnippet = `// Upgrade vulnerable dependency to the patched release and regenerate lockfile\n$ npm update && npm audit fix`;
+      aiExplanation = `Live OSV.dev advisory lookup matched this pinned package version against a publicly disclosed CVE. Running known-vulnerable dependencies exposes the runtime to exploit chains.`;
+      impact = `Patches known CVEs and hardens supply-chain security posture.`;
+      break;
+
+    case 'SEC-008':
+      afterSnippet = `// Avoid eval() or new Function() — use JSON.parse() or explicit lookup maps\nconst parsedData = JSON.parse(rawInput);`;
+      aiExplanation = `Dynamic code evaluation executes untrusted strings with full runtime privileges, creating critical remote code execution (RCE) and XSS attack vectors.`;
+      impact = `Eliminates dynamic code-injection surfaces and enables strict CSP compliance.`;
+      break;
+
+    case 'ARCH-004':
+      afterSnippet = `catch (err) {\n  console.error('Operation failed:', err);\n  throw err;\n}`;
+      aiExplanation = `Empty catch blocks swallow runtime errors silently, hiding data corruption or failed requests from monitoring and logs.`;
+      impact = `Restores error observability and prevents silent state failures.`;
+      break;
+
     case 'DOC-005':
       beforeSnippet = `FROM node:18-alpine\nWORKDIR /app\nCOPY . .\nCMD ["node", "server.js"]`;
       afterSnippet = `FROM node:18-alpine\nWORKDIR /app\nCOPY . .\nUSER node\nCMD ["node", "server.js"]`;
