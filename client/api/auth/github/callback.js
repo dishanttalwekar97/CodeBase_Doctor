@@ -10,6 +10,10 @@ import {
   verifyToken
 } from '../../_lib/session.js';
 
+function cleanEnv(val) {
+  return (val || '').trim().replace(/^["']|["']$/g, '');
+}
+
 export default async function handler(req, res) {
   const origin = getOrigin(req);
   const urlObj = new URL(req.url || '/', origin);
@@ -35,10 +39,10 @@ export default async function handler(req, res) {
     return redirect(res, `${origin}/login?error=missing_code`, [clearStateCookie]);
   }
 
-  const clientId = (process.env.GITHUB_CLIENT_ID || '').trim();
-  const clientSecret = (process.env.GITHUB_CLIENT_SECRET || '').trim();
+  const clientId = cleanEnv(process.env.GITHUB_CLIENT_ID);
+  const clientSecret = cleanEnv(process.env.GITHUB_CLIENT_SECRET);
   const callbackUrl =
-    (process.env.GITHUB_CALLBACK_URL || '').trim() ||
+    cleanEnv(process.env.GITHUB_CALLBACK_URL) ||
     `${origin}/api/auth/github/callback`;
 
   if (!clientId || !clientSecret) {
@@ -51,7 +55,8 @@ export default async function handler(req, res) {
       method: 'POST',
       headers: {
         Accept: 'application/json',
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'User-Agent': 'Codebase-Doctor-App'
       },
       body: JSON.stringify({
         client_id: clientId,
@@ -64,7 +69,15 @@ export default async function handler(req, res) {
     const tokenData = await tokenRes.json();
     const accessToken = tokenData?.access_token;
     if (!accessToken) {
-      return redirect(res, `${origin}/login?error=oauth_token_failed`, [clearStateCookie]);
+      const reason = tokenData?.error || `http_${tokenRes.status}`;
+      const detail = tokenData?.error_description || '';
+      console.error('[Vercel OAuth] GitHub token exchange failed:', reason, detail);
+      const errParams = new URLSearchParams({
+        error: 'oauth_token_failed',
+        reason,
+        ...(detail ? { detail } : {})
+      });
+      return redirect(res, `${origin}/login?${errParams.toString()}`, [clearStateCookie]);
     }
 
     // 2. Fetch GitHub user profile

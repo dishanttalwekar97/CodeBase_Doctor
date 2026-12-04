@@ -8,10 +8,14 @@ import {
   signToken
 } from '../_lib/session.js';
 
+function cleanEnv(val) {
+  return (val || '').trim().replace(/^["']|["']$/g, '');
+}
+
 export default async function handler(req, res) {
   const origin = getOrigin(req);
-  const clientId = (process.env.GITHUB_CLIENT_ID || '').trim();
-  const clientSecret = (process.env.GITHUB_CLIENT_SECRET || '').trim();
+  const clientId = cleanEnv(process.env.GITHUB_CLIENT_ID);
+  const clientSecret = cleanEnv(process.env.GITHUB_CLIENT_SECRET);
 
   if (!clientId || !clientSecret) {
     return redirect(res, `${origin}/login?error=oauth_not_configured`);

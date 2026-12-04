@@ -14,6 +14,8 @@ export const LoginPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const errorParam = searchParams.get('error');
+  const errorReason = searchParams.get('reason');
+  const errorDetail = searchParams.get('detail');
 
   useEffect(() => {
     if (user) {
@@ -29,11 +31,16 @@ export const LoginPage: React.FC = () => {
     } else if (errorParam === 'oauth_not_configured') {
       setErrorMsg('GitHub OAuth is not configured yet. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in your deployment environment variables.');
     } else if (errorParam === 'oauth_token_failed') {
-      setErrorMsg('GitHub token exchange failed. Verify GITHUB_CLIENT_SECRET and that the GitHub OAuth callback URL matches your site.');
+      const suffix = errorReason
+        ? ` (${errorReason}${errorDetail ? `: ${errorDetail}` : ''})`
+        : '';
+      setErrorMsg(
+        `GitHub token exchange failed${suffix}. Verify GITHUB_CLIENT_ID & GITHUB_CLIENT_SECRET in Vercel and ensure Redirect URI matches ${window.location.origin}/api/auth/github/callback.`
+      );
     } else if (errorParam) {
       setErrorMsg('GitHub authentication failed. Please try again.');
     }
-  }, [errorParam]);
+  }, [errorParam, errorReason, errorDetail]);
 
   const handleGitHubLogin = () => {
     if (connecting) return;

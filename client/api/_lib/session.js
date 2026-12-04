@@ -8,7 +8,7 @@ function getSigningSecret() {
     process.env.SESSION_SECRET ||
     process.env.GITHUB_CLIENT_SECRET ||
     '';
-  return secret.trim();
+  return secret.trim().replace(/^["']|["']$/g, '');
 }
 
 function toBase64Url(input) {
