@@ -11,6 +11,8 @@ node_modules/
 .env.production.local
 server/.env
 *.env
+.env.vercel
+**/.env.vercel
 
 # Build outputs
 dist/
