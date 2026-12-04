@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Stethoscope, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { API_BASE_URL, IS_API_CONFIGURED_FOR_PROD } from '../services/api';
+import { API_BASE_URL } from '../services/api';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -27,7 +27,9 @@ export const LoginPage: React.FC = () => {
     } else if (errorParam === 'invalid_state') {
       setErrorMsg('Security state validation failed (CSRF check). Please try again.');
     } else if (errorParam === 'oauth_not_configured') {
-      setErrorMsg('GitHub OAuth is not configured in server .env. Click Demo Login to continue.');
+      setErrorMsg('GitHub OAuth is not configured yet. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in your deployment environment variables.');
+    } else if (errorParam === 'oauth_token_failed') {
+      setErrorMsg('GitHub token exchange failed. Verify GITHUB_CLIENT_SECRET and that the GitHub OAuth callback URL matches your site.');
     } else if (errorParam) {
       setErrorMsg('GitHub authentication failed. Please try again.');
     }
@@ -35,21 +37,10 @@ export const LoginPage: React.FC = () => {
 
   const handleGitHubLogin = () => {
     if (connecting) return;
-
-    const isLocalHost =
-      window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-
-    if (!isLocalHost && !IS_API_CONFIGURED_FOR_PROD) {
-      setErrorMsg(
-        `Backend API is not connected (current API URL: ${API_BASE_URL}). Deploy the server/ folder (e.g. on Render), set VITE_API_URL=https://<your-backend>.onrender.com/api in Vercel → Settings → Environment Variables, and Redeploy.`
-      );
-      return;
-    }
-
     setConnecting(true);
     setErrorMsg(null);
 
-    // Redirect browser to backend GitHub OAuth authorization endpoint
+    // Redirect browser to GitHub OAuth authorization endpoint (/api/auth/github)
     window.location.href = `${API_BASE_URL}/auth/github`;
   };
 

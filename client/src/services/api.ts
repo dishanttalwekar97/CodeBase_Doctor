@@ -2,15 +2,23 @@ import axios from 'axios';
 import type { User, ConnectedRepo, Scan } from '../types';
 
 const rawApiUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
-const normalizedApiUrl = rawApiUrl
+const normalizedEnvUrl = rawApiUrl
   ? rawApiUrl.endsWith('/api')
     ? rawApiUrl
     : `${rawApiUrl}/api`
   : '';
-export const API_BASE_URL = normalizedApiUrl || 'http://localhost:5000/api';
-export const IS_API_CONFIGURED_FOR_PROD = Boolean(
-  normalizedApiUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(normalizedApiUrl)
-);
+
+function resolveApiBaseUrl(): string {
+  if (normalizedEnvUrl) return normalizedEnvUrl;
+  if (typeof window !== 'undefined') {
+    const isLocal =
+      window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    return isLocal ? 'http://localhost:5000/api' : `${window.location.origin}/api`;
+  }
+  return 'http://localhost:5000/api';
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
