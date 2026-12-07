@@ -15,6 +15,7 @@ interface ScanContextType {
   triggerScan: (repoUrl?: string, repoId?: string) => Promise<Scan | null>;
   connectNewRepo: (url: string) => Promise<ConnectedRepo | null>;
   loadScanDetails: (scanId: string) => Promise<void>;
+  updateLocalScan: (scan: Scan) => void;
 }
 
 const ScanContext = createContext<ScanContextType>({
@@ -29,7 +30,8 @@ const ScanContext = createContext<ScanContextType>({
   fetchRepos: async () => { },
   triggerScan: async () => null,
   connectNewRepo: async () => null,
-  loadScanDetails: async () => { }
+  loadScanDetails: async () => { },
+  updateLocalScan: () => { }
 });
 
 export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -45,14 +47,14 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoadingRepos(true);
     try {
       const data = await repoService.getRepos();
-      setRepos(data);
-
-      if (data.length > 0 && !selectedRepo) {
-        setSelectedRepo(data[0]);
-        if (data[0].scans && data[0].scans.length > 0) {
-          // Fetch full scan details including issues
-          const fullScan = await scanService.getScanDetails(data[0].scans[0].id);
-          setCurrentScan(fullScan);
+      if (data.length > 0) {
+        setRepos(data);
+        if (!selectedRepo) {
+          setSelectedRepo(data[0]);
+          if (data[0].scans && data[0].scans.length > 0) {
+            const fullScan = await scanService.getScanDetails(data[0].scans[0].id);
+            setCurrentScan(fullScan);
+          }
         }
       }
     } catch (err) {
@@ -80,7 +82,29 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const attachScanToRepoState = (scanResult: Scan) => {
+    setCurrentScan(scanResult);
+    setRepos(prev =>
+      prev.map(r =>
+        r.id === scanResult.repoId || (scanResult.repo && r.owner === scanResult.repo.owner && r.name === scanResult.repo.name)
+          ? { ...r, scans: [scanResult, ...(r.scans || []).filter(s => s.id !== scanResult.id)] }
+          : r
+      )
+    );
+  };
+
+  const updateLocalScan = (updatedScan: Scan) => {
+    attachScanToRepoState(updatedScan);
+  };
+
   const loadScanDetails = async (scanId: string) => {
+    if (scanId.startsWith('vscan_')) {
+      const localFound = repos.flatMap(r => r.scans || []).find(s => s.id === scanId);
+      if (localFound) {
+        setCurrentScan(localFound);
+      }
+      return;
+    }
     try {
       const fullScan = await scanService.getScanDetails(scanId);
       setCurrentScan(fullScan);
@@ -99,8 +123,8 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return new Promise<Scan | null>((resolve, reject) => {
       const params = new URLSearchParams();
-      if (targetId) params.append('repoId', targetId);
-      else if (targetUrl) params.append('repoUrl', targetUrl);
+      if (targetId && !targetId.startsWith('vrepo_')) params.append('repoId', targetId);
+      if (targetUrl) params.append('repoUrl', targetUrl);
 
       // Base API URL handling (development / production fallback)
       const streamUrl = `${API_BASE_URL}/scans/stream?${params.toString()}`;
@@ -126,7 +150,7 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           const scanResult: Scan = JSON.parse(e.data);
           completedScan = scanResult;
-          setCurrentScan(scanResult);
+          attachScanToRepoState(scanResult);
           setProgressPercent(100);
           await fetchRepos();
         } catch (err) {
@@ -149,7 +173,7 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setStatusLogs(prev => [...prev, '[Fallback] Switching to standard scan pipeline...']);
           const scanResult = await scanService.runScan({ repoUrl: targetUrl, repoId: targetId });
           setStatusLogs(prev => [...prev, `[Success] Audit completed in ${scanResult.durationMs}ms. Score: ${scanResult.overallScore}/100.`]);
-          setCurrentScan(scanResult);
+          attachScanToRepoState(scanResult);
           setProgressPercent(100);
           await fetchRepos();
           setTimeout(() => setScanning(false), 800);
@@ -190,7 +214,8 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
         fetchRepos,
         triggerScan,
         connectNewRepo,
-        loadScanDetails
+        loadScanDetails,
+        updateLocalScan
       }}
     >
       {children}

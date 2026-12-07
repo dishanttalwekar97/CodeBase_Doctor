@@ -78,16 +78,16 @@ export const scanService = {
     const res = await api.get(`/scans/repo/${repoId}`);
     return res.data;
   },
-  applyFix: async (scanId: string, issueId: string): Promise<{ updatedScan: Scan; scoreGain: number }> => {
-    const res = await api.post('/scans/apply-fix', { scanId, issueId });
+  applyFix: async (scanId: string, issueId: string, scan?: Scan): Promise<{ updatedScan: Scan; scoreGain: number }> => {
+    const res = await api.post('/scans/apply-fix', { scanId, issueId, scan });
     return res.data;
   },
-  createFixPR: async (scanId: string, issueId: string): Promise<{ success: boolean; prUrl: string; prNumber: number; branchName: string; isDemo?: boolean }> => {
-    const res = await api.post('/scans/create-pr', { scanId, issueId });
+  createFixPR: async (scanId: string, issueId: string, issue?: unknown): Promise<{ success: boolean; prUrl: string; prNumber: number; branchName: string; isDemo?: boolean }> => {
+    const res = await api.post('/scans/create-pr', { scanId, issueId, issue });
     return res.data;
   },
-  generateUnitTest: async (issueId: string): Promise<{ testCode: string; fileName: string; filePath: string }> => {
-    const res = await api.post('/scans/generate-tests', { issueId });
+  generateUnitTest: async (issueId: string, issue?: unknown): Promise<{ testCode: string; fileName: string; filePath: string }> => {
+    const res = await api.post('/scans/generate-tests', { issueId, issue });
     return res.data;
   },
   getFileContent: async (scanId: string, filePath: string): Promise<{ content: string; filePath: string }> => {

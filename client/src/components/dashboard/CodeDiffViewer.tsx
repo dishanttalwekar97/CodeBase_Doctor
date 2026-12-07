@@ -59,7 +59,7 @@ const DiffLineRow: React.FC<DiffLineRowProps> = ({ line, lineNumber, variant }) 
 };
 
 export const CodeDiffViewer: React.FC<CodeDiffViewerProps> = ({ issue, onClose }) => {
-  const { currentScan, loadScanDetails } = useScan();
+  const { currentScan, loadScanDetails, updateLocalScan } = useScan();
   const [activeTab, setActiveTab] = useState<'diff' | 'fullFile'>('diff');
   const [copied, setCopied] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -115,9 +115,13 @@ export const CodeDiffViewer: React.FC<CodeDiffViewerProps> = ({ issue, onClose }
     if (!currentScan || !issue) return;
     setApplying(true);
     try {
-      const res = await scanService.applyFix(currentScan.id, issue.id);
+      const res = await scanService.applyFix(currentScan.id, issue.id, currentScan);
       setFixSuccess({ scoreGain: res.scoreGain });
-      await loadScanDetails(currentScan.id);
+      if (res.updatedScan) {
+        updateLocalScan(res.updatedScan);
+      } else {
+        await loadScanDetails(currentScan.id);
+      }
     } catch (err: any) {
       console.error('Failed to apply fix:', err);
     } finally {
@@ -130,9 +134,18 @@ export const CodeDiffViewer: React.FC<CodeDiffViewerProps> = ({ issue, onClose }
     setCreatingPR(true);
     setPrError(null);
     try {
-      const res = await scanService.createFixPR(currentScan.id, issue.id);
+      const res = await scanService.createFixPR(currentScan.id, issue.id, issue);
       setPrCreatedUrl(res.prUrl);
-      await loadScanDetails(currentScan.id);
+      if (currentScan.id.startsWith('vscan_')) {
+        updateLocalScan({
+          ...currentScan,
+          issues: (currentScan.issues || []).map(i =>
+            i.id === issue.id ? { ...i, isResolved: true } : i
+          )
+        });
+      } else {
+        await loadScanDetails(currentScan.id);
+      }
     } catch (err: any) {
       console.error('Failed to create PR:', err);
       setPrError(err.response?.data?.error || err.message || 'Failed to create PR');
@@ -145,7 +158,7 @@ export const CodeDiffViewer: React.FC<CodeDiffViewerProps> = ({ issue, onClose }
     if (!issue) return;
     setGeneratingTest(true);
     try {
-      const data = await scanService.generateUnitTest(issue.id);
+      const data = await scanService.generateUnitTest(issue.id, issue);
       setTestData(data);
       setIsTestModalOpen(true);
     } catch (err: any) {
