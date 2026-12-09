@@ -39,7 +39,7 @@ export const DashboardPage: React.FC = () => {
           <p className="text-xs text-gray-400 font-mono">No analysis scan recorded yet. Run a software health audit to inspect security and performance.</p>
         </div>
         <button
-          onClick={() => triggerScan(selectedRepo.url, selectedRepo.id)}
+          onClick={() => triggerScan(selectedRepo.url, selectedRepo.id).catch(() => {})}
           disabled={scanning}
           className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 hover:brightness-110 text-white font-bold text-xs shadow-[0_0_20px_rgba(99,102,241,0.4)] transition"
         >
@@ -115,7 +115,7 @@ export const DashboardPage: React.FC = () => {
 
           {/* Re-scan Action */}
           <button
-            onClick={() => triggerScan()}
+            onClick={() => triggerScan().catch(() => {})}
             disabled={scanning}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-xs font-bold text-indigo-300 hover:bg-indigo-600 hover:text-white transition shadow-sm"
           >

@@ -33,7 +33,17 @@ export default async function handler(req, res) {
   }
 
   try {
-    const ghRes = await fetch(`https://api.github.com/repos/${owner}/${name}`, { headers });
+    let ghRes = await fetch(`https://api.github.com/repos/${owner}/${name}`, {
+      headers,
+      signal: AbortSignal.timeout(5000)
+    });
+    if (ghRes.status === 401 && session?.accessToken) {
+      delete headers.Authorization;
+      ghRes = await fetch(`https://api.github.com/repos/${owner}/${name}`, {
+        headers,
+        signal: AbortSignal.timeout(5000)
+      });
+    }
     if (!ghRes.ok) {
       const errData = await ghRes.json().catch(() => ({}));
       return sendJson(res, ghRes.status === 404 ? 404 : 400, {

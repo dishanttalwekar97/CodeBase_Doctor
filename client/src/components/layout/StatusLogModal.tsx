@@ -1,12 +1,12 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Terminal, Shield, Cpu, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Terminal, Shield, Cpu, Sparkles, AlertCircle, X } from 'lucide-react';
 import { useScan } from '../../context/ScanContext';
 
 export const StatusLogModal: React.FC = () => {
-  const { scanning, statusLogs, progressPercent, selectedRepo } = useScan();
+  const { scanning, scanError, clearScanError, statusLogs, progressPercent, selectedRepo } = useScan();
 
-  if (!scanning) return null;
+  if (!scanning && !scanError) return null;
 
   return (
     <AnimatePresence>
@@ -29,9 +29,22 @@ export const StatusLogModal: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-mono">
-              <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
-              {progressPercent}% Complete
+            <div className="flex items-center gap-2">
+              <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono ${
+                scanError ? 'bg-red-500/20 text-red-300' : 'bg-indigo-500/20 text-indigo-300'
+              }`}>
+                <span className={`w-2 h-2 rounded-full ${scanError ? 'bg-red-400' : 'bg-indigo-400 animate-pulse'}`}></span>
+                {scanError ? 'Scan Failed' : `${progressPercent}% Complete`}
+              </div>
+              {scanError && (
+                <button
+                  onClick={clearScanError}
+                  aria-label="Close scan status modal"
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
 
@@ -62,6 +75,22 @@ export const StatusLogModal: React.FC = () => {
               </motion.div>
             ))}
           </div>
+
+          {/* Error Alert Banner if Scan Failed */}
+          {scanError && (
+            <div className="px-5 py-3 bg-red-500/10 border-b border-red-500/30 text-red-300 text-xs font-mono flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{scanError}</span>
+              </div>
+              <button
+                onClick={clearScanError}
+                className="px-3 py-1 rounded-md bg-red-500/20 hover:bg-red-500/30 text-red-200 font-semibold shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           {/* Footer Status Indicators */}
           <div className="px-5 py-3 bg-[#161B26] flex items-center justify-between text-xs text-gray-400 font-mono">

@@ -120,17 +120,35 @@ function buildGitHubHeaders(accessToken) {
   return headers;
 }
 
-export async function fetchGitHubFileContent(owner, name, filePath, ref, accessToken) {
+export async function fetchGitHubFileContent(owner, name, filePath, ref, accessToken, isPublic = false) {
   const cleanPath = filePath.replace(/^\/+/, '');
-  const headers = buildGitHubHeaders(accessToken);
   const encodedPath = cleanPath.split('/').map(encodeURIComponent).join('/');
+
+  // For public repos, raw.githubusercontent.com avoids GitHub API JSON/rate limits and is faster
+  if (isPublic && !accessToken && ref) {
+    try {
+      const rawUrl = `https://raw.githubusercontent.com/${owner}/${name}/${encodeURIComponent(ref)}/${encodedPath}`;
+      const rawRes = await fetch(rawUrl, { signal: AbortSignal.timeout(3500) });
+      if (rawRes.ok) {
+        return await rawRes.text();
+      }
+    } catch {
+      // Fallback to GitHub Contents API below
+    }
+  }
+
+  const headers = buildGitHubHeaders(accessToken);
   const url = `https://api.github.com/repos/${owner}/${name}/contents/${encodedPath}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`;
 
-  const res = await fetch(url, { headers });
-  if (!res.ok) return null;
-  const data = await res.json();
-  if (data && typeof data.content === 'string') {
-    return Buffer.from(data.content, 'base64').toString('utf8');
+  try {
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && typeof data.content === 'string') {
+      return Buffer.from(data.content, 'base64').toString('utf8');
+    }
+  } catch {
+    return null;
   }
   return null;
 }
@@ -181,6 +199,7 @@ async function queryOsvBatch(pkgJson) {
     const res = await fetch('https://api.osv.dev/v1/querybatch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(2500),
       body: JSON.stringify({
         queries: batch.map(q => ({
           package: { name: q.name, ecosystem: 'npm' },
@@ -281,10 +300,25 @@ function attachFallbackAI(finding) {
 
 export async function runVercelRepoAnalysis({ owner, name, accessToken, onProgress }) {
   const startTime = Date.now();
-  const headers = buildGitHubHeaders(accessToken);
+  let activeToken = accessToken;
+  let headers = buildGitHubHeaders(activeToken);
 
   onProgress?.(`[GitHub API] Fetching metadata for ${owner}/${name}...`, 10);
-  const repoRes = await fetch(`https://api.github.com/repos/${owner}/${name}`, { headers });
+  let repoRes = await fetch(`https://api.github.com/repos/${owner}/${name}`, {
+    headers,
+    signal: AbortSignal.timeout(5000)
+  });
+
+  // If user's token expired (401), retry unauthenticated in case the repo is public
+  if (repoRes.status === 401 && activeToken) {
+    activeToken = undefined;
+    headers = buildGitHubHeaders(undefined);
+    repoRes = await fetch(`https://api.github.com/repos/${owner}/${name}`, {
+      headers,
+      signal: AbortSignal.timeout(5000)
+    });
+  }
+
   if (!repoRes.ok) {
     const errBody = await repoRes.json().catch(() => ({}));
     throw new Error(
@@ -293,43 +327,42 @@ export async function runVercelRepoAnalysis({ owner, name, accessToken, onProgre
   }
 
   const repoMeta = await repoRes.json();
+  const isPublicRepo = !repoMeta.private;
   const branch = repoMeta.default_branch || 'main';
 
   onProgress?.(`[GitHub API] Reading file tree on branch "${branch}"...`, 22);
   const treeRes = await fetch(
     `https://api.github.com/repos/${owner}/${name}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
-    { headers }
+    { headers, signal: AbortSignal.timeout(5000) }
   );
   if (!treeRes.ok) {
-    throw new Error(`Failed to fetch repository tree for ${owner}/${name}`);
+    const treeErr = await treeRes.json().catch(() => ({}));
+    throw new Error(treeErr.message || `Failed to fetch repository tree for ${owner}/${name}`);
   }
   const treeData = await treeRes.json();
-  const allFiles = (treeData.tree || [])
-    .filter(item => item.type === 'blob' && item.path)
-    .map(item => item.path);
+  const treeItems = (treeData.tree || []).filter(item => item.type === 'blob' && item.path);
+  const allFiles = treeItems.map(item => item.path);
 
   const commitHash = treeData.sha || 'latest';
 
-  const candidatePaths = allFiles
-    .filter(isPriorityPath)
+  const candidatePaths = treeItems
+    .filter(item => (!item.size || item.size <= 120000) && isPriorityPath(item.path))
+    .map(item => item.path)
     .sort((a, b) => scoreFilePriority(b) - scoreFilePriority(a))
-    .slice(0, 28);
+    .slice(0, 16);
 
   onProgress?.(`[Scanner] Fetching ${candidatePaths.length} key source & config files...`, 38);
 
   const fileContents = new Map();
-  for (let i = 0; i < candidatePaths.length; i += 8) {
-    const chunk = candidatePaths.slice(i, i + 8);
-    const loaded = await Promise.all(
-      chunk.map(async p => ({
-        path: p,
-        content: await fetchGitHubFileContent(owner, name, p, branch, accessToken)
-      }))
-    );
-    for (const entry of loaded) {
-      if (typeof entry.content === 'string') {
-        fileContents.set(entry.path, entry.content);
-      }
+  const loaded = await Promise.all(
+    candidatePaths.map(async p => ({
+      path: p,
+      content: await fetchGitHubFileContent(owner, name, p, branch, activeToken, isPublicRepo)
+    }))
+  );
+  for (const entry of loaded) {
+    if (typeof entry.content === 'string') {
+      fileContents.set(entry.path, entry.content);
     }
   }
 

@@ -9,6 +9,7 @@ interface ScanContextType {
   currentScan: Scan | null;
   loadingRepos: boolean;
   scanning: boolean;
+  scanError: string | null;
   statusLogs: string[];
   progressPercent: number;
   selectRepo: (repo: ConnectedRepo) => void;
@@ -17,6 +18,7 @@ interface ScanContextType {
   connectNewRepo: (url: string) => Promise<ConnectedRepo | null>;
   loadScanDetails: (scanId: string) => Promise<void>;
   updateLocalScan: (scan: Scan) => void;
+  clearScanError: () => void;
 }
 
 const ScanContext = createContext<ScanContextType>({
@@ -25,6 +27,7 @@ const ScanContext = createContext<ScanContextType>({
   currentScan: null,
   loadingRepos: true,
   scanning: false,
+  scanError: null,
   statusLogs: [],
   progressPercent: 0,
   selectRepo: () => { },
@@ -32,7 +35,8 @@ const ScanContext = createContext<ScanContextType>({
   triggerScan: async () => null,
   connectNewRepo: async () => null,
   loadScanDetails: async () => { },
-  updateLocalScan: () => { }
+  updateLocalScan: () => { },
+  clearScanError: () => { }
 });
 
 export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -43,8 +47,11 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [currentScan, setCurrentScan] = useState<Scan | null>(null);
   const [loadingRepos, setLoadingRepos] = useState(true);
   const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
   const [statusLogs, setStatusLogs] = useState<string[]>([]);
   const [progressPercent, setProgressPercent] = useState<number>(0);
+
+  const clearScanError = () => setScanError(null);
 
   const fetchRepos = async (resetIfEmpty = false) => {
     setLoadingRepos(true);
@@ -85,8 +92,13 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const selectRepo = async (repo: ConnectedRepo) => {
     setSelectedRepo(repo);
     if (repo.scans && repo.scans.length > 0) {
+      const latest = repo.scans[0];
+      if (latest.id.startsWith('vscan_')) {
+        setCurrentScan(latest);
+        return;
+      }
       try {
-        const fullScan = await scanService.getScanDetails(repo.scans[0].id);
+        const fullScan = await scanService.getScanDetails(latest.id);
         setCurrentScan(fullScan);
       } catch (err) {
         console.error('Failed to load scan details:', err);
@@ -128,23 +140,28 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const triggerScan = async (repoUrl?: string, repoId?: string): Promise<Scan | null> => {
+    const targetUrl = repoUrl || selectedRepo?.url;
+    const targetId = repoId || selectedRepo?.id;
+
+    if (!targetUrl && !targetId) {
+      setScanError('Please connect or select a GitHub repository before running a scan.');
+      return null;
+    }
+
+    setScanError(null);
     setScanning(true);
     setProgressPercent(2);
     setStatusLogs(['[Engine] Connecting to server live event stream...']);
-
-    const targetUrl = repoUrl || selectedRepo?.url;
-    const targetId = repoId || selectedRepo?.id;
 
     return new Promise<Scan | null>((resolve, reject) => {
       const params = new URLSearchParams();
       if (targetId && !targetId.startsWith('vrepo_')) params.append('repoId', targetId);
       if (targetUrl) params.append('repoUrl', targetUrl);
 
-      // Base API URL handling (development / production fallback)
       const streamUrl = `${API_BASE_URL}/scans/stream?${params.toString()}`;
-
       const eventSource = new EventSource(streamUrl, { withCredentials: true });
       let completedScan: Scan | null = null;
+      let settled = false;
 
       eventSource.addEventListener('progress', (e: MessageEvent) => {
         try {
@@ -161,6 +178,10 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       eventSource.addEventListener('complete', async (e: MessageEvent) => {
+        if (settled) return;
+        settled = true;
+        // Close EventSource immediately before async work so stream close doesn't trigger error fallback
+        eventSource.close();
         try {
           const scanResult: Scan = JSON.parse(e.data);
           completedScan = scanResult;
@@ -170,31 +191,49 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } catch (err) {
           console.error('Failed to parse SSE complete scan payload:', err);
         } finally {
-          eventSource.close();
           setTimeout(() => {
             setScanning(false);
             resolve(completedScan);
-          }, 800);
+          }, 600);
         }
       });
 
-      eventSource.addEventListener('error', async (e: any) => {
+      eventSource.addEventListener('scan_error', (e: MessageEvent) => {
+        if (settled) return;
+        settled = true;
+        eventSource.close();
+        let errorMsg = 'Repository scan failed';
+        try {
+          const payload = JSON.parse(e.data);
+          if (payload?.error) errorMsg = payload.error;
+        } catch {
+          // Use default message
+        }
+        setStatusLogs(prev => [...prev, `[Error] ${errorMsg}`]);
+        setScanError(errorMsg);
+        setScanning(false);
+        reject(new Error(errorMsg));
+      });
+
+      eventSource.addEventListener('error', async () => {
+        if (settled) return;
+        settled = true;
         eventSource.close();
         console.warn('SSE Stream disconnected or unsupported, attempting HTTP fallback scan...');
 
-        // Fallback to standard HTTP scan endpoint if SSE stream connection fails
         try {
-          setStatusLogs(prev => [...prev, '[Fallback] Switching to standard scan pipeline...']);
+          setStatusLogs(prev => [...prev, '[Fallback] Running direct scan request...']);
           const scanResult = await scanService.runScan({ repoUrl: targetUrl, repoId: targetId });
           setStatusLogs(prev => [...prev, `[Success] Audit completed in ${scanResult.durationMs}ms. Score: ${scanResult.overallScore}/100.`]);
           attachScanToRepoState(scanResult);
           setProgressPercent(100);
           await fetchRepos();
-          setTimeout(() => setScanning(false), 800);
+          setTimeout(() => setScanning(false), 600);
           resolve(scanResult);
         } catch (fallbackErr: any) {
           const errorMsg = fallbackErr.response?.data?.error || fallbackErr.message || 'Scan failed';
           setStatusLogs(prev => [...prev, `[Error] ${errorMsg}`]);
+          setScanError(errorMsg);
           setScanning(false);
           reject(fallbackErr);
         }
@@ -222,6 +261,7 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
         currentScan,
         loadingRepos,
         scanning,
+        scanError,
         statusLogs,
         progressPercent,
         selectRepo,
@@ -229,7 +269,8 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
         triggerScan,
         connectNewRepo,
         loadScanDetails,
-        updateLocalScan
+        updateLocalScan,
+        clearScanError
       }}
     >
       {children}
