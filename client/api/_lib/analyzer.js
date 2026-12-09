@@ -125,7 +125,7 @@ export async function fetchGitHubFileContent(owner, name, filePath, ref, accessT
   const encodedPath = cleanPath.split('/').map(encodeURIComponent).join('/');
 
   // For public repos, raw.githubusercontent.com avoids GitHub API JSON/rate limits and is faster
-  if (isPublic && !accessToken && ref) {
+  if (isPublic && ref) {
     try {
       const rawUrl = `https://raw.githubusercontent.com/${owner}/${name}/${encodeURIComponent(ref)}/${encodedPath}`;
       const rawRes = await fetch(rawUrl, { signal: AbortSignal.timeout(3500) });

@@ -19,6 +19,12 @@ function resolveApiBaseUrl(): string {
 }
 
 export const API_BASE_URL = resolveApiBaseUrl();
+export const IS_SERVERLESS_MODE = Boolean(
+  !normalizedEnvUrl &&
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+);
 
 export const api = axios.create({
   baseURL: API_BASE_URL,

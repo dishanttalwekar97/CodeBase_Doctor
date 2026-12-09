@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { ConnectedRepo, Scan } from '../types';
-import { API_BASE_URL, repoService, scanService } from '../services/api';
+import { API_BASE_URL, IS_SERVERLESS_MODE, repoService, scanService } from '../services/api';
 import { useAuth } from './AuthContext';
 
 interface ScanContextType {
@@ -150,7 +150,46 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setScanError(null);
     setScanning(true);
-    setProgressPercent(2);
+    setProgressPercent(5);
+    setStatusLogs(['[Engine] Connecting to audit pipeline...']);
+
+    // On Vercel serverless deployments, run direct POST /api/scans/run (avoids SSE edge buffering)
+    if (IS_SERVERLESS_MODE || (targetId && targetId.startsWith('vrepo_'))) {
+      const stages = [
+        { delay: 300, msg: `[GitHub API] Fetching repository tree for ${targetUrl || targetId}...`, pct: 25 },
+        { delay: 900, msg: '[Analysis Engine] Running 7-pillar security, performance & architecture rules...', pct: 55 },
+        { delay: 1600, msg: '[Dependencies] Querying OSV.dev CVE advisories & computing Health Score...', pct: 80 }
+      ];
+      const timers = stages.map(s =>
+        window.setTimeout(() => {
+          setStatusLogs(prev => [...prev, s.msg]);
+          setProgressPercent(s.pct);
+        }, s.delay)
+      );
+
+      try {
+        const scanResult = await scanService.runScan({ repoUrl: targetUrl, repoId: targetId });
+        timers.forEach(clearTimeout);
+        setStatusLogs(prev => [
+          ...prev,
+          `[Success] Audit completed in ${scanResult.durationMs}ms. Score: ${scanResult.overallScore}/100.`
+        ]);
+        attachScanToRepoState(scanResult);
+        setProgressPercent(100);
+        await fetchRepos();
+        await new Promise(r => setTimeout(r, 500));
+        setScanning(false);
+        return scanResult;
+      } catch (err: any) {
+        timers.forEach(clearTimeout);
+        const errorMsg = err.response?.data?.error || err.message || 'Scan failed';
+        setStatusLogs(prev => [...prev, `[Error] ${errorMsg}`]);
+        setScanError(errorMsg);
+        setScanning(false);
+        throw err;
+      }
+    }
+
     setStatusLogs(['[Engine] Connecting to server live event stream...']);
 
     return new Promise<Scan | null>((resolve, reject) => {
