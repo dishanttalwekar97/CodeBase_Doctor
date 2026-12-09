@@ -68,7 +68,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenConnectModal }) => {
 
         {/* Run Scan Action Button */}
         <button
-          onClick={() => triggerScan()}
+          onClick={() => triggerScan().catch(() => {})}
           disabled={scanning || !selectedRepo}
           className={`flex items-center gap-2 px-4 py-1.5 rounded-xl text-xs font-bold text-white transition-all duration-300 ${
             scanning || !selectedRepo
