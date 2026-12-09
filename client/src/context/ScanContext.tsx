@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { ConnectedRepo, Scan } from '../types';
 import { API_BASE_URL, repoService, scanService } from '../services/api';
+import { useAuth } from './AuthContext';
 
 interface ScanContextType {
   repos: ConnectedRepo[];
@@ -35,6 +36,8 @@ const ScanContext = createContext<ScanContextType>({
 });
 
 export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, loading: authLoading } = useAuth();
+  const prevUserIdRef = useRef<string | null | undefined>(undefined);
   const [repos, setRepos] = useState<ConnectedRepo[]>([]);
   const [selectedRepo, setSelectedRepo] = useState<ConnectedRepo | null>(null);
   const [currentScan, setCurrentScan] = useState<Scan | null>(null);
@@ -43,18 +46,23 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [statusLogs, setStatusLogs] = useState<string[]>([]);
   const [progressPercent, setProgressPercent] = useState<number>(0);
 
-  const fetchRepos = async () => {
+  const fetchRepos = async (resetIfEmpty = false) => {
     setLoadingRepos(true);
     try {
       const data = await repoService.getRepos();
-      if (data.length > 0) {
+      if (data.length > 0 || resetIfEmpty) {
         setRepos(data);
-        if (!selectedRepo) {
-          setSelectedRepo(data[0]);
+        if (data.length > 0) {
+          setSelectedRepo(prev => prev && data.some(r => r.id === prev.id) ? prev : data[0]);
           if (data[0].scans && data[0].scans.length > 0) {
             const fullScan = await scanService.getScanDetails(data[0].scans[0].id);
             setCurrentScan(fullScan);
+          } else if (resetIfEmpty) {
+            setCurrentScan(null);
           }
+        } else {
+          setSelectedRepo(null);
+          setCurrentScan(null);
         }
       }
     } catch (err) {
@@ -65,8 +73,14 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    fetchRepos();
-  }, []);
+    if (authLoading) return;
+    const currentUserId = user?.id ?? null;
+    if (prevUserIdRef.current !== currentUserId) {
+      const isUserSwitch = prevUserIdRef.current !== undefined;
+      prevUserIdRef.current = currentUserId;
+      fetchRepos(isUserSwitch);
+    }
+  }, [user?.id, authLoading]);
 
   const selectRepo = async (repo: ConnectedRepo) => {
     setSelectedRepo(repo);

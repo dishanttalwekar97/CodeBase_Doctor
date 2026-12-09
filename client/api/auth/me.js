@@ -14,9 +14,10 @@ export default async function handler(req, res) {
   }
 
   const { accessToken: _omit, exp: _exp, ...safeUser } = session;
+  const isDemo = Boolean(safeUser.isDemo || safeUser.githubId === 'demo-user-100');
   return sendJson(res, 200, {
     user: safeUser,
-    isDemo: false,
-    demoMode: false
+    isDemo,
+    demoMode: isDemo
   });
 }

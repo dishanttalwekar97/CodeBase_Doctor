@@ -23,9 +23,9 @@ router.get('/user-github-repos', async (req, res) => {
     }
 
     let rawRepos: any[] = [];
-    if (accessToken) {
+    if (accessToken && accessToken !== 'demo_token') {
       console.log(`[GitHub API] Fetching repositories for authenticated user @${username}...`);
-      const response = await axios.get('https://api.github.com/user/repos?sort=updated&per_page=50', {
+      const response = await axios.get('https://api.github.com/user/repos?affiliation=owner,collaborator,organization_member&sort=updated&per_page=50', {
         headers: {
           Authorization: `Bearer ${accessToken}`,
           Accept: 'application/vnd.github.v3+json'
@@ -60,10 +60,16 @@ router.get('/user-github-repos', async (req, res) => {
   }
 });
 
-// List connected repositories
+// List connected repositories (scoped to current authenticated user when signed in)
 router.get('/', async (req, res) => {
   try {
+    const sessionUser = (req.session as any)?.user;
+    const isRealUser = Boolean(sessionUser?.id && sessionUser?.githubId !== 'demo-user-100');
+
     const repos = await prisma.connectedRepo.findMany({
+      where: isRealUser
+        ? { OR: [{ userId: sessionUser.id }, { userId: null }] }
+        : undefined,
       include: {
         scans: {
           orderBy: { createdAt: 'desc' },
@@ -172,6 +178,7 @@ router.post('/connect', async (req, res) => {
       },
       update: {
         url: normalizedUrl,
+        ...(userId ? { userId } : {}),
         updatedAt: new Date()
       },
       create: {

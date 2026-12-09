@@ -30,13 +30,20 @@ export const ConnectRepoModal: React.FC<ConnectRepoModalProps> = ({ isOpen, onCl
   const [error, setError] = useState<string | null>(null);
   const [userRepos, setUserRepos] = useState<GitHubUserRepo[]>([]);
   const [fetchingUserRepos, setFetchingUserRepos] = useState(false);
+  const [userReposError, setUserReposError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen && user) {
       setFetchingUserRepos(true);
+      setUserReposError(null);
       repoService.getUserGitHubRepos()
-        .then(data => setUserRepos(data))
-        .catch(err => console.error('Failed to load user repos:', err))
+        .then(data => setUserRepos(Array.isArray(data) ? data : []))
+        .catch(err => {
+          console.error('Failed to load user repos:', err);
+          setUserReposError(
+            err.response?.data?.error || 'Could not load your GitHub repositories. Try re-logging in with GitHub.'
+          );
+        })
         .finally(() => setFetchingUserRepos(false));
     }
   }, [isOpen, user]);
@@ -149,6 +156,10 @@ export const ConnectRepoModal: React.FC<ConnectRepoModalProps> = ({ isOpen, onCl
                 {fetchingUserRepos ? (
                   <div className="p-4 text-center text-xs font-mono text-gray-500 bg-white/5 rounded-xl border border-white/5">
                     Fetching your GitHub repositories...
+                  </div>
+                ) : userReposError ? (
+                  <div className="p-3 text-center text-xs font-mono text-amber-300 bg-amber-500/10 rounded-xl border border-amber-500/25">
+                    {userReposError}
                   </div>
                 ) : userRepos.length > 0 ? (
                   <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
