@@ -13,10 +13,17 @@ export const HistoryPage: React.FC = () => {
 
   useEffect(() => {
     if (selectedRepo) {
+      if (selectedRepo.id.startsWith('vrepo_')) {
+        setHistoryScans(Array.isArray(selectedRepo.scans) ? selectedRepo.scans : []);
+        return;
+      }
       setLoading(true);
       scanService.getRepoScans(selectedRepo.id)
-        .then(scans => setHistoryScans(scans))
-        .catch(err => console.error('Failed to load repo scan history:', err))
+        .then(scans => setHistoryScans(Array.isArray(scans) ? scans : []))
+        .catch(err => {
+          console.error('Failed to load repo scan history:', err);
+          setHistoryScans(Array.isArray(selectedRepo.scans) ? selectedRepo.scans : []);
+        })
         .finally(() => setLoading(false));
     }
   }, [selectedRepo]);

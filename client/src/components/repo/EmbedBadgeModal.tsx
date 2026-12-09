@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Copy, Check, ShieldCheck, Code2 } from 'lucide-react';
+import { X, Copy, Check, ShieldCheck } from 'lucide-react';
+import { API_BASE_URL } from '../../services/api';
 
 interface EmbedBadgeModalProps {
   isOpen: boolean;
@@ -15,9 +16,10 @@ export const EmbedBadgeModal: React.FC<EmbedBadgeModalProps> = ({ isOpen, onClos
 
   if (!isOpen) return null;
 
-  const badgeUrl = `http://localhost:5000/api/repos/badge/${owner}/${name}.svg`;
-  const markdownSnippet = `[![Codebase Doctor Score](${badgeUrl})](http://localhost:5173)`;
-  const htmlSnippet = `<a href="http://localhost:5173"><img src="${badgeUrl}" alt="Codebase Doctor Score"/></a>`;
+  const appOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+  const badgeUrl = `${API_BASE_URL}/repos/badge/${owner}/${name}.svg`;
+  const markdownSnippet = `[![Codebase Doctor Score](${badgeUrl})](${appOrigin})`;
+  const htmlSnippet = `<a href="${appOrigin}"><img src="${badgeUrl}" alt="Codebase Doctor Score"/></a>`;
 
   const copyToClipboard = (text: string, type: 'md' | 'html') => {
     navigator.clipboard.writeText(text);

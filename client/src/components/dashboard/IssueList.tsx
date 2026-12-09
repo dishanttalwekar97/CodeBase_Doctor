@@ -23,9 +23,9 @@ export const IssueList: React.FC<IssueListProps> = ({ issues, onSelectIssue }) =
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchTitle = issue.title.toLowerCase().includes(q);
-        const matchFile = issue.filePath.toLowerCase().includes(q);
-        const matchRule = issue.ruleId?.toLowerCase().includes(q) || false;
+        const matchTitle = String(issue.title || '').toLowerCase().includes(q);
+        const matchFile = String(issue.filePath || '').toLowerCase().includes(q);
+        const matchRule = String(issue.ruleId || '').toLowerCase().includes(q);
         if (!matchTitle && !matchFile && !matchRule) return false;
       }
 

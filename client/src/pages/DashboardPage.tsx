@@ -49,7 +49,7 @@ export const DashboardPage: React.FC = () => {
     );
   }
 
-  const issues = currentScan.issues || [];
+  const issues = Array.isArray(currentScan.issues) ? currentScan.issues : [];
   const activeIssues = issues.filter(i => !i.isResolved);
   const criticalCount = activeIssues.filter(i => i.severity === 'CRITICAL').length;
   const importantCount = activeIssues.filter(i => i.severity === 'IMPORTANT').length;

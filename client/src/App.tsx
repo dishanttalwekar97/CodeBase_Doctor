@@ -6,6 +6,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Topbar } from './components/layout/Topbar';
 import { StatusLogModal } from './components/layout/StatusLogModal';
 import { ConnectRepoModal } from './components/repo/ConnectRepoModal';
+import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { AIChatDrawer } from './components/chat/AIChatDrawer';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
@@ -37,7 +38,6 @@ export const AppLayout: React.FC = () => {
 
       {/* Global Floating AI Chatbot Drawer & Modals */}
       <AIChatDrawer />
-      <StatusLogModal />
       <ConnectRepoModal isOpen={isConnectModalOpen} onClose={() => setIsConnectModalOpen(false)} />
     </div>
   );
@@ -45,22 +45,25 @@ export const AppLayout: React.FC = () => {
 
 export function App() {
   return (
-    <Router>
-      <AuthProvider>
-        <ScanProvider>
-          <Routes>
-            {/* Landing Page Route */}
-            <Route path="/" element={<LandingPage />} />
+    <ErrorBoundary>
+      <Router>
+        <AuthProvider>
+          <ScanProvider>
+            <Routes>
+              {/* Landing Page Route */}
+              <Route path="/" element={<LandingPage />} />
 
-            {/* Dedicated Login Page Route */}
-            <Route path="/login" element={<LoginPage />} />
+              {/* Dedicated Login Page Route */}
+              <Route path="/login" element={<LoginPage />} />
 
-            {/* Application Dashboard Routes */}
-            <Route path="/*" element={<AppLayout />} />
-          </Routes>
-        </ScanProvider>
-      </AuthProvider>
-    </Router>
+              {/* Application Dashboard Routes */}
+              <Route path="/*" element={<AppLayout />} />
+            </Routes>
+            <StatusLogModal />
+          </ScanProvider>
+        </AuthProvider>
+      </Router>
+    </ErrorBoundary>
   );
 }
 

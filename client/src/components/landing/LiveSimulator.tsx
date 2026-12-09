@@ -42,8 +42,8 @@ export const LiveSimulator: React.FC = () => {
     try {
       const repo = await connectNewRepo(targetUrl);
       if (repo) {
-        await triggerScan(repo.url, repo.id);
         navigate('/dashboard');
+        await triggerScan(repo.url, repo.id);
       }
     } catch {
       navigate('/dashboard');

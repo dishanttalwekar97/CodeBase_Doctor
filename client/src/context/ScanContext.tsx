@@ -56,14 +56,22 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const fetchRepos = async (resetIfEmpty = false) => {
     setLoadingRepos(true);
     try {
-      const data = await repoService.getRepos();
+      const rawData = await repoService.getRepos();
+      const data = Array.isArray(rawData) ? rawData : [];
       if (data.length > 0 || resetIfEmpty) {
         setRepos(data);
         if (data.length > 0) {
           setSelectedRepo(prev => prev && data.some(r => r.id === prev.id) ? prev : data[0]);
-          if (data[0].scans && data[0].scans.length > 0) {
-            const fullScan = await scanService.getScanDetails(data[0].scans[0].id);
-            setCurrentScan(fullScan);
+          if (Array.isArray(data[0].scans) && data[0].scans.length > 0) {
+            const latest = data[0].scans[0];
+            if (latest.id?.startsWith('vscan_')) {
+              setCurrentScan(latest);
+            } else {
+              const fullScan = await scanService.getScanDetails(latest.id);
+              if (fullScan && typeof fullScan === 'object' && 'overallScore' in fullScan) {
+                setCurrentScan(fullScan);
+              }
+            }
           } else if (resetIfEmpty) {
             setCurrentScan(null);
           }
@@ -109,11 +117,19 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const attachScanToRepoState = (scanResult: Scan) => {
-    setCurrentScan(scanResult);
+    if (!scanResult || typeof scanResult !== 'object' || typeof scanResult.overallScore !== 'number') {
+      throw new Error('Server returned an invalid scan response.');
+    }
+    const normalizedScan: Scan = {
+      ...scanResult,
+      issues: Array.isArray(scanResult.issues) ? scanResult.issues : []
+    };
+    setCurrentScan(normalizedScan);
     setRepos(prev =>
       prev.map(r =>
-        r.id === scanResult.repoId || (scanResult.repo && r.owner === scanResult.repo.owner && r.name === scanResult.repo.name)
-          ? { ...r, scans: [scanResult, ...(r.scans || []).filter(s => s.id !== scanResult.id)] }
+        r.id === normalizedScan.repoId ||
+        (normalizedScan.repo && r.owner === normalizedScan.repo.owner && r.name === normalizedScan.repo.name)
+          ? { ...r, scans: [normalizedScan, ...(r.scans || []).filter(s => s.id !== normalizedScan.id)] }
           : r
       )
     );
@@ -283,7 +299,10 @@ export const ScanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const connectNewRepo = async (url: string): Promise<ConnectedRepo | null> => {
     try {
       const repo = await repoService.connectRepo(url);
-      setRepos(prev => [repo, ...prev]);
+      if (!repo || typeof repo !== 'object' || !repo.id || !repo.owner || !repo.name) {
+        throw new Error('Unable to connect repository. Received unexpected server response.');
+      }
+      setRepos(prev => [repo, ...prev.filter(r => r.id !== repo.id)]);
       setSelectedRepo(repo);
       return repo;
     } catch (err: any) {

@@ -10,6 +10,7 @@ export const Hero3D: React.FC = () => {
   const { connectNewRepo, triggerScan } = useScan();
   const [url, setUrl] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
   const [rotateX, setRotateX] = useState(0);
   const [rotateY, setRotateY] = useState(0);
 
@@ -39,14 +40,15 @@ export const Hero3D: React.FC = () => {
       return;
     }
     setAnalyzing(true);
+    setQuickError(null);
     try {
       const repo = await connectNewRepo(url.trim());
       if (repo) {
+        navigate('/dashboard');
         await triggerScan(repo.url, repo.id);
       }
-      navigate('/dashboard');
-    } catch {
-      navigate('/dashboard');
+    } catch (err: any) {
+      setQuickError(err?.response?.data?.error || err?.message || 'Unable to analyze repository.');
     } finally {
       setAnalyzing(false);
     }
@@ -124,6 +126,12 @@ export const Hero3D: React.FC = () => {
             <span>{analyzing ? 'Analyzing Repo...' : 'Audit Repository'}</span>
           </button>
         </motion.form>
+
+        {quickError && (
+          <p className="text-xs font-mono text-red-600 bg-red-50 border border-red-200 rounded-xl px-4 py-2 max-w-xl mx-auto">
+            {quickError}
+          </p>
+        )}
 
         {/* Stat Counter Pills */}
         <motion.div
